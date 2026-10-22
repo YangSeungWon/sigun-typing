@@ -137,6 +137,18 @@ export function Game({
    * 올릴 때가 같은 시드여야 한다. 셋이 한 값을 보게 상태 하나로 둔다.
    */
   const [seed, setSeed] = useState(fixedSeed ?? 1);
+  /**
+   * 다시하기가 미리 뽑아 둔 다음 판의 시드.
+   *
+   * 다시하기는 판을 `ready`로 돌려놓기만 했고, 그때 직전 판의 시드로 깔렸다가
+   * 350ms 뒤 startRun이 새 시드로 다시 깔았다 — 그 사이 직전 판의 첫 지역이
+   * 잠깐 비쳤다. 다시하기가 새 시드로 바로 깔고, startRun은 그 값을 이어받는다.
+   */
+  const nextSeed = useRef<number | null>(null);
+  const drawSeed = useCallback(
+    () => fixedSeed ?? Math.floor(Math.random() * 2 ** 31),
+    [fixedSeed],
+  );
 
   const {
     state,
@@ -211,8 +223,8 @@ export function Game({
      * 이 판의 시드를 여기서 뽑는다. 판을 다시 깔고 그 순서로 출발한다.
      * 순서를 넘겨받은 판(대결)은 건드리지 않는다.
      */
-    const runSeed =
-      fixedSeed ?? Math.floor(Math.random() * 2 ** 31);
+    const runSeed = nextSeed.current ?? drawSeed();
+    nextSeed.current = null;
     if (fixedSeed === undefined) {
       setSeed(runSeed);
       restart(runSeed);
@@ -225,6 +237,7 @@ export function Game({
     course.regions.length,
     mode,
     fixedSeed,
+    drawSeed,
     practice,
     ranked,
     begin,
@@ -501,12 +514,14 @@ export function Game({
     reportedHints.current = 0;
     urgentSecond.current = 0;
     /*
-     * 여기서는 순서를 안 정한다. 판을 `ready`로 돌려놓기만 하면 출발 이펙트가
-     * 다시 돌고, startRun이 새 시드로 판을 깐다 — 정하는 자리가 하나여야
-     * 토큰과 어긋나지 않는다.
+     * 새 시드로 바로 깐다. 판이 `ready`로 돌아가면 출발 이펙트가 다시 돌고,
+     * startRun이 nextSeed를 이어받아 같은 순서로 토큰을 받는다.
      */
-    restart();
-  }, [restart]);
+    const runSeed = drawSeed();
+    nextSeed.current = runSeed;
+    setSeed(runSeed);
+    restart(runSeed);
+  }, [restart, drawSeed]);
 
   /**
    * 포기해서 정답을 보여 주는 중인 항목.

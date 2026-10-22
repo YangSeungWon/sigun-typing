@@ -1,7 +1,9 @@
 # 이미지 하나에서 두 서비스를 뽑는다 — Next 웹과 소켓 서버.
 # 규칙 코드(lib/, data/)를 둘이 공유하므로 저장소를 쪼개지 않는 편이 낫다.
 
-FROM node:24-alpine AS base
+# 패치 버전까지 박는다. `24-alpine`은 캐시된 옛 이미지를 그대로 써서, 다시
+# 빌드해도 Brotli RCE(CVE-2026-111497) 이전 판으로 남았다 — 24.22.1부터 고쳐졌다.
+FROM node:24.22.1-alpine AS base
 RUN corepack enable
 WORKDIR /app
 

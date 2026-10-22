@@ -112,9 +112,19 @@ export function useGame(items: GameItem[], config: ModeConfig, seed = 1) {
     setState((s) => revealHint(s, Date.now()));
   }, []);
 
-  const restart = useCallback(() => {
-    setState(createGame(items, config, Date.now(), seed));
-  }, [items, config, seed]);
+  /**
+   * 판을 새로 깐다.
+   *
+   * 시드를 받는다. 첫 판의 시드는 서버 렌더와 같아야 해서(하이드레이션) 고정
+   * 값이지만, 두 번째 판부터는 다른 순서로 깔아야 한다 — 안 그러면 새로고침도
+   * 다시하기도 늘 같은 순서를 내놓는다. 안 주면 처음 시드를 그대로 쓴다.
+   */
+  const restart = useCallback(
+    (nextSeed?: number) => {
+      setState(createGame(items, config, Date.now(), nextSeed ?? seed));
+    },
+    [items, config, seed],
+  );
 
   return {
     state,

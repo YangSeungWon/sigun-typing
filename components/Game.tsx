@@ -63,6 +63,10 @@ interface GameProps {
   grid?: CourseGrid | null;
   /** 경로에 담겨 온 도전장(`/c/...`). 주소 쿼리보다 우선한다. */
   challenge?: Challenge | null;
+  /**
+   * 순서를 고정하고 싶을 때만 준다(대결처럼 여럿이 같은 순서를 풀어야 하는 판).
+   * 안 주면 판마다 새로 뽑는다.
+   */
   seed?: number;
   /**
    * 연습 판. 랭킹에도 개인 최고 기록에도 남기지 않는다.
@@ -94,7 +98,7 @@ export function Game({
   geo,
   grid = null,
   challenge: fromRoute = null,
-  seed = 1,
+  seed: fixedSeed,
   practice = false,
 }: GameProps) {
   const config = MODES[mode];
@@ -116,6 +120,23 @@ export function Game({
       })),
     [course],
   );
+
+  /**
+   * **판마다 순서가 달라야 한다.**
+   *
+   * 시드가 1로 박혀 있었다. 새로고침해도 다시하기를 눌러도 늘 같은 순서였고,
+   * 두 판째부터는 지역을 떠올리는 게 아니라 순서를 외운 것이 통했다 — 회상을
+   * 재려던 판이 암기 판이 됐다.
+   *
+   * 첫 렌더는 고정 값이어야 한다. 이 페이지는 미리 구워 두는 정적 페이지라,
+   * 브라우저가 다른 순서로 하이드레이션하면 서버가 그린 것과 어긋난다. 그래서
+   * 시드는 출발 직전(startRun)에 갈아 끼운다 — 그때는 이미 브라우저 위다.
+   *
+   * 순위 검증도 이 값을 따라간다. 서버는 토큰에 든 시드로 순서를 되짚어
+   * 제출된 결과와 맞춰 보므로(lib/score/validate.ts), 토큰을 받을 때와 결과를
+   * 올릴 때가 같은 시드여야 한다. 셋이 한 값을 보게 상태 하나로 둔다.
+   */
+  const [seed, setSeed] = useState(fixedSeed ?? 1);
 
   const {
     state,
@@ -186,10 +207,29 @@ export function Game({
       total: course.regions.length,
       source: entrySource(),
     });
+    /*
+     * 이 판의 시드를 여기서 뽑는다. 판을 다시 깔고 그 순서로 출발한다.
+     * 순서를 넘겨받은 판(대결)은 건드리지 않는다.
+     */
+    const runSeed =
+      fixedSeed ?? Math.floor(Math.random() * 2 ** 31);
+    if (fixedSeed === undefined) {
+      setSeed(runSeed);
+      restart(runSeed);
+    }
     // 순위에 올리지 않는 판은 토큰을 받을 이유가 없다.
-    if (ranked) requestToken(course.id, mode, seed).then(setToken);
+    if (ranked) requestToken(course.id, mode, runSeed).then(setToken);
     else begin();
-  }, [course.id, course.regions.length, mode, seed, practice, ranked, begin]);
+  }, [
+    course.id,
+    course.regions.length,
+    mode,
+    fixedSeed,
+    practice,
+    ranked,
+    begin,
+    restart,
+  ]);
 
   /*
    * 화면에 들어오면 알아서 센다.
@@ -460,6 +500,11 @@ export function Game({
     setCelebrated(false);
     reportedHints.current = 0;
     urgentSecond.current = 0;
+    /*
+     * 여기서는 순서를 안 정한다. 판을 `ready`로 돌려놓기만 하면 출발 이펙트가
+     * 다시 돌고, startRun이 새 시드로 판을 깐다 — 정하는 자리가 하나여야
+     * 토큰과 어긋나지 않는다.
+     */
     restart();
   }, [restart]);
 
